@@ -116,6 +116,13 @@ pub fn query(c: &Config, args: &[String], json: bool) -> Result<()> {
         }
         _ => (),
     }
+    ensure!(
+        !matches!(
+            args.first().map(String::as_str),
+            Some("learning" | "health" | "status" | "forecast" | "top")
+        ),
+        "invalid command"
+    );
     let first = args.first().map_or("", String::as_str);
     let events = matches!(first, "events" | "anomaly");
     let path = dir.join(if events { EVENTS } else { INCIDENTS });
@@ -128,6 +135,21 @@ pub fn query(c: &Config, args: &[String], json: bool) -> Result<()> {
                 found = Some(v)
             }
         });
+        if events && found.is_some() {
+            let mut incident = None;
+            read(&dir.join(INCIDENTS), ttl, |v| {
+                if v["related_events"]
+                    .as_array()
+                    .is_some_and(|ids| ids.iter().any(|id| *id == args[2]))
+                {
+                    incident = Some(v)
+                }
+            });
+            return show(
+                json!({"event":found,"incident":incident,"interpretation":"Оценка отражает необычность наблюдения относительно профиля. Причина является гипотезой."}),
+                json,
+            );
+        }
         if found.is_none() {
             read(&dir.join(INCIDENTS), ttl, |v| {
                 if v["id"] == args[2] {

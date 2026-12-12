@@ -174,7 +174,10 @@ impl Correlator {
             if e.severity == "critical" || i.severity == "info" {
                 i.severity = e.severity.clone()
             }
-            if e.detector != "rule" {
+            if matches!(
+                e.detector.as_str(),
+                "statistical" | "half_space_trees" | "hybrid"
+            ) {
                 i.anomaly_score = Some(i.anomaly_score.unwrap_or_default().max(e.value))
             }
             record(i, m);
@@ -184,6 +187,14 @@ impl Correlator {
             let f = i.family.clone();
             let deps = edges(&f).0;
             let mut changed = touched.contains(key);
+            if changed {
+                if let Some(m) = b
+                    .iter()
+                    .find(|m| m.name == "agent.collector" && m.labels.get("collector") == Some(&f))
+                {
+                    record(i, m)
+                }
+            }
             for m in self
                 .context
                 .iter()

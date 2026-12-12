@@ -18,4 +18,10 @@ test "$(stat -c %U /var/lib/ai-monitor/state.json)" = ai-monitor
 mkdir -p /tmp/smoke
 cp -R scripts configs /tmp/smoke/
 chmod -R a+rX /tmp/smoke
+touch /tmp/private-log
+chmod 600 /tmp/private-log
+sed -i '/\[logging\]/a paths = ["/tmp/private-log"]' /tmp/smoke/configs/agent.toml
+su -s /bin/sh ai-monitor -c 'AI_MONITOR_CONFIG=/tmp/smoke/configs/agent.toml ai-monitor-agent doctor --json' | grep '"collector":"logs"'
+cp configs/agent.toml /tmp/smoke/configs/agent.toml
+chmod 644 /tmp/smoke/configs/agent.toml
 su -s /bin/sh ai-monitor -c 'cd /tmp/smoke && sh scripts/smoke.sh'

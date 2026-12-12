@@ -189,3 +189,43 @@ fn process_and_ip_churn() {
             <= 2048
     )
 }
+#[test]
+fn selective_freeze_and_pause() {
+    let a = config("statistical");
+    let mut e = Engine::default();
+    let r = Rules::parse(include_str!("../configs/rules.toml")).unwrap();
+    for t in 1..16 {
+        let mut b = cpu(30.);
+        b.push(Metric::new("memory.usage", 95., "percent"));
+        b.push(Metric::new("kernel.oom_kill", 1., "count"));
+        e.run(&r, &mut b, &a, t);
+    }
+    assert!(e.models[&cpu(30.)[0].key()].ready(16, 0));
+    assert!(!e.models["memory:memory.usage:{}"].ready(16, 0));
+    e.paused = true;
+    for t in 16..32 {
+        e.run(
+            &r,
+            &mut vec![Metric::new("disk.usage", 10., "percent")],
+            &a,
+            t,
+        );
+    }
+    assert!(!e.models["disk:disk.usage:{}"].ready(32, 0));
+}
+#[test]
+fn ssh_followup() {
+    let a = config("hybrid");
+    let mut c = Correlator::default();
+    let mut e = signal(Metric::new("ssh.failed_login", 30., "count").tag("source_ip", "192.0.2.1"));
+    e.detector = "rule".into();
+    let t = now();
+    c.step(&[e], &[], &a, t);
+    let other = Metric::new("ssh.login", 1., "count").tag("source_ip", "192.0.2.2");
+    assert!(c.step(&[], &[other], &a, t + 1).is_empty());
+    let same = Metric::new("ssh.login", 1., "count").tag("source_ip", "192.0.2.1");
+    assert_eq!(
+        c.step(&[], &[same], &a, t + 2)[0].root_cause.kind,
+        "login_after_failures"
+    )
+}

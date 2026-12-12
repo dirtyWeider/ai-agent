@@ -267,6 +267,7 @@ fn main() -> Result<()> {
                 Err(_) => eprintln!("rules invalid, keeping previous version"),
             }
         }
+        due.retain(|_, when| *when > elapsed);
         let base = rules.rule.len();
         if c.plugins.enabled {
             for mut m in plugins::discover(&c.plugins.directory)
@@ -276,7 +277,11 @@ fn main() -> Result<()> {
                 if c.analysis.rules {
                     rules.rule.extend(m.rules())
                 }
-                if !overloaded && !busy && elapsed >= *due.get(&m.plugin.name).unwrap_or(&0) {
+                if due.len() < 128
+                    && !overloaded
+                    && !busy
+                    && elapsed >= *due.get(&m.plugin.name).unwrap_or(&0)
+                {
                     due.insert(
                         m.plugin.name.clone(),
                         elapsed + seconds(&m.plugin.interval)?,
@@ -324,7 +329,12 @@ fn main() -> Result<()> {
                 eprintln!("active incident quota exceeded")
             }
         }
-        if c.analysis.forecast.enabled && elapsed >= checkpoint {
+        if c.analysis.forecast.enabled
+            && (elapsed == 0
+                || b.iter()
+                    .any(|m| m.name == "disk.usage" || m.name == "process.rss")
+                || elapsed >= checkpoint)
+        {
             let forecast = s.trends.update(&b, t);
             atomic(&dir.join("forecast.json"), &serde_json::to_vec(&forecast)?)?
         }

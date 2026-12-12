@@ -71,7 +71,22 @@ impl Trends {
                     xy += x * y
                 }
                 let quality = (xy * xy / (xx * yy).max(1e-12)).clamp(0., 1.);
-                let rate = xy / xx.max(1.);
+                let slope = xy / xx.max(1.);
+                // Median of half-window slopes limits the influence of isolated jumps.
+                let lag = q.len() / 2;
+                let mut slopes: Vec<_> = (lag..q.len())
+                    .filter_map(|j| {
+                        let (t0, y0) = q[j - lag];
+                        let (t1, y1) = q[j];
+                        (t1 > t0).then(|| (y1 - y0) / (t1 - t0) as f64)
+                    })
+                    .collect();
+                slopes.sort_by(f64::total_cmp);
+                let rate = if slopes.is_empty() {
+                    slope
+                } else {
+                    0.25 * slope + 0.75 * slopes[slopes.len() / 2]
+                };
                 let threshold = (k.starts_with("disk:disk.usage")
                     || k.starts_with("disk:disk.inodes")
                     || k.starts_with("memory:memory.usage"))

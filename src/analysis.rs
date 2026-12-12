@@ -248,6 +248,7 @@ impl Engine {
                 || (k == "security" && frozen.iter().any(|x| x.starts_with("ssh")))
         };
         let mut extra = vec![];
+        let mut drift = Vec::new();
         let mut scores: Map<String, f64> = Map::new();
         let mut candidates = vec![];
         let (threshold, repeats, factor) = match a.sensitivity.as_str() {
@@ -276,7 +277,7 @@ impl Engine {
                 }
                 let p = self.models.entry(key.clone()).or_default();
                 let score = p.observe(m.value, t, freeze(&resource), warm);
-                let minimum = match m.unit.as_str() {
+                let minimum: f64 = match m.unit.as_str() {
                     "percent" if m.source == "process" => 5.,
                     "percent" => 2.,
                     "MiB" => 5.,
@@ -287,6 +288,21 @@ impl Engine {
                 let background = m.labels.get("name").is_some_and(|n| {
                     n.starts_with("kworker") || n.starts_with("rcu_") || n.starts_with("ai-monitor")
                 });
+                if m.source != "process"
+                    && m.source != "agent"
+                    && p.learned > 0
+                    && t.saturating_sub(p.first) >= warm.max(86400)
+                    && (p.medium - p.long).abs() > (minimum * factor * 4.).max(p.long.abs() * 0.25)
+                    && p.trend
+                    && t >= p.alert
+                    && !freeze(&resource)
+                {
+                    let mut change = event("regime_change", "info", "firing", &key, m.value);
+                    change.metric = Some(m.clone());
+                    change.detector = "trend".into();
+                    drift.push(change);
+                    p.alert = t + 3600;
+                }
                 let meaningful =
                     (m.value - p.mean).abs() >= minimum * factor * if background { 3. } else { 1. };
                 if a.machine_learning && a.ml.algorithm != "half_space_trees" && p.ready(t, warm) {
@@ -371,6 +387,7 @@ impl Engine {
                 result.push(e)
             }
         }
+        result.extend(drift);
         for e in &mut result {
             e.timestamp = t
         }
@@ -468,7 +485,7 @@ impl AnomalyDetector for Profile {
         if freeze {
             return score;
         }
-        if self.learned == 0 {
+        if self.learned == 0 || self.window.len() < 12 {
             self.medium = x;
             self.long = x
         }
