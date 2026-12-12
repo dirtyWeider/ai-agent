@@ -36,7 +36,7 @@ pub fn trusted(p: &Path) -> Result<()> {
     for part in p.ancestors() {
         let m = part.symlink_metadata()?;
         ensure!(
-            (m.uid() == 0 || m.uid() == unsafe { libc::geteuid() })
+            (part.parent().is_none() || m.uid() == 0 || m.uid() == unsafe { libc::geteuid() })
                 && m.mode() & 0o022 == 0
                 && !m.is_symlink(),
             "unsafe ownership or permissions"
@@ -95,7 +95,10 @@ pub fn toggle(p: &Path, on: bool) -> Result<()> {
     load(p)?;
     let mut v: toml::Value = toml::from_str(&fs::read_to_string(p)?)?;
     v["plugin"]["enabled"] = on.into();
-    atomic(p, toml::to_string(&v)?.as_bytes())
+    let mode = p.metadata()?.permissions();
+    atomic(p, toml::to_string(&v)?.as_bytes())?;
+    fs::set_permissions(p, mode)?;
+    Ok(())
 }
 fn drain(pipe: &mut (impl Read + AsRawFd), buf: &mut Vec<u8>) -> Result<()> {
     ensure!(unsafe { libc::fcntl(pipe.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } == 0);

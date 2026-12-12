@@ -1,0 +1,63 @@
+name: build
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup update stable
+          rustup default stable
+          rustup target add "$TARGET"
+          rustup component add clippy rustfmt
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
+          cargo build --locked --release
+          cargo build --locked --release --target "$TARGET"
+          cp "target/$TARGET/release/ai-monitor-agent" .
+          file ai-monitor-agent
+          if readelf -d ai-monitor-agent | grep NEEDED; then exit 1; fi
+          docker run --rm -v "$PWD:/src:ro" alpine:3.22 sh -ec '
+            cd /src
+            sh scripts/install.sh
+            su -s /bin/sh ai-monitor -c "ai-monitor-agent metrics --json" >/dev/null
+            su -s /bin/sh ai-monitor -c "ai-monitor-agent doctor"'
+          if [ "$ARCH" = x86_64 ]; then sh tests/reconnect.sh; fi
+          tar czf "ai-monitor-agent-linux-$ARCH-musl.tar.gz" ai-monitor-agent configs scripts packaging plugins README.md docs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.arch }}
+          path: '*.tar.gz'
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: sha256sum *.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checksums
+          path: SHA256SUMS
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes *.tar.gz SHA256SUMS

@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+command=/usr/local/bin/ai-monitor-agent
+command_args=run
+command_user=ai-monitor:ai-monitor
+command_background=yes
+pidfile=/run/ai-monitor-agent.pid
+retry="TERM/15/KILL/5"
+output_log=/dev/null
+error_log=/dev/null
+depend() {
+    need localmount
+    after networking
+}
