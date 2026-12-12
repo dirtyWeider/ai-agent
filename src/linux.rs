@@ -114,6 +114,22 @@ impl Linux {
                     .tag("collector", k),
             );
         }
+        let mut rates = vec![];
+        for m in b.iter().filter(|m| {
+            matches!(
+                m.name.as_str(),
+                "network.RetransSegs" | "memory.pgfault" | "memory.pgmajfault"
+            )
+        }) {
+            if let Some((dt, d)) = self.delta(m.name.clone(), vec![m.value as u64]) {
+                rates.push(Metric::new(
+                    &format!("{}_rate", m.name),
+                    d[0] as f64 / dt,
+                    "events/s",
+                ))
+            }
+        }
+        b.extend(rates);
         let id = std::process::id().to_string();
         if let Some(p) = process(&id) {
             add(&mut b, "agent.rss", p.rss, "bytes");
@@ -339,7 +355,7 @@ impl Linux {
                     Metric::new(&format!("network.{n}"), v[i] as f64, "counter")
                         .tag("interface", iface),
                 );
-                if i % 4 < 2 {
+                {
                     if let Some((t, d)) = &rates {
                         b.push(
                             Metric::new(

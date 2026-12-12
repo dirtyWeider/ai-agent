@@ -198,5 +198,7 @@ pub mod plugins;
 pub mod transport;
 
 pub mod correlation;
+pub mod forecast;
 pub mod history;
+pub mod ml;
 pub mod root_cause;
