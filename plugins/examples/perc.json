@@ -1,0 +1,1 @@
+[{"name":"dell-perc.degraded","value":1,"type":"gauge","unit":"count","source":"dell-perc","labels":{"fixture":"true"},"analyze":true}]
