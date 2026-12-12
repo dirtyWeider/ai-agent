@@ -1,0 +1,28 @@
+[[rule]]
+id = "cpu_high"
+metric = "cpu.usage"
+operator = "gt"
+value = 95
+duration = "5m"
+severity = "warning"
+cooldown = "10m"
+
+[[rule]]
+id = "disk_full"
+metric = "disk.usage"
+operator = "gt"
+value = 95
+severity = "critical"
+
+[[rule]]
+id = "ssh_bruteforce"
+event = "ssh.failed_login"
+count = 20
+window = "60s"
+group_by = "source_ip"
+severity = "warning"
+
+[[rule]]
+id = "kernel_oom"
+event = "kernel.oom_kill"
+severity = "critical"
