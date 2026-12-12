@@ -695,7 +695,7 @@ mod tests {
             [1, 3, 4, 5, 7, 8, 10]
         );
         assert_eq!(
-            net_values("eth0: 1 2 3 4 5 6 7 8 9 10 11 12").unwrap()[4],
+            net_values("eth0: 1 2 3 4 5 6 7 8 9 10 11 12").unwrap().1[4],
             9
         );
         assert!(process("nonexistent").is_none());

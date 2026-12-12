@@ -114,4 +114,6 @@ impl Config {
         self.collectors.get(k) == Some(&true)
     }
 }
+pub mod analysis;
 pub mod linux;
+pub mod logs;
