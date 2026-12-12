@@ -197,4 +197,6 @@ pub mod logs;
 pub mod plugins;
 pub mod transport;
 
+pub mod correlation;
 pub mod history;
+pub mod root_cause;

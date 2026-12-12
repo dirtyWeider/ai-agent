@@ -93,7 +93,11 @@ impl Linux {
                 b.push(Metric::new("agent.unavailable", 1., "bool").tag("collector", k))
             }
             if matches!(k, "cpu" | "memory" | "disk") {
-                let p = if k == "disk" { "io" } else { k };
+                let p = if matches!(k, "disk" | "process" | "port") {
+                    "io"
+                } else {
+                    k
+                };
                 for l in read(&format!("/proc/pressure/{p}")).lines() {
                     let a = words(l);
                     if let Some(v) = a
@@ -306,9 +310,9 @@ impl Linux {
             }
             self.seen.insert(format!("{prefix}{id}"), v);
         }
-        if k == "disk" {
+        if matches!(k, "disk" | "process" | "port") {
             for id in old.keys() {
-                b.push(Metric::new("disk.removed", 1., "bool").tag("id", id))
+                b.push(Metric::new(&format!("{k}.removed"), 1., "bool").tag("id", id))
             }
         }
     }

@@ -84,8 +84,14 @@ pub struct Engine {
     states: Map<String, Track>,
     pub models: Map<String, Profile>,
 }
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Event {
+    #[serde(default)]
+    pub metric: Option<Metric>,
+    #[serde(default)]
+    pub detector: String,
+    #[serde(default)]
+    pub version: u8,
     pub id: String,
     pub timestamp: u64,
     pub rule: String,
@@ -94,8 +100,11 @@ pub struct Event {
     pub group: String,
     pub value: f64,
 }
-fn event(r: &str, level: &str, state: &str, g: &str, v: f64) -> Event {
+pub fn event(r: &str, level: &str, state: &str, g: &str, v: f64) -> Event {
     Event {
+        metric: None,
+        detector: "rule".into(),
+        version: 2,
         id: uuid(),
         timestamp: now(),
         rule: r.into(),
@@ -151,6 +160,7 @@ impl Engine {
                 s.last = t;
                 s.group = g.clone();
                 s.id = r.id.clone();
+                let before = result.len();
                 let x = m.value;
                 let v = r.value.unwrap_or(0.);
                 let prev = s.prev.replace(x);
@@ -195,6 +205,9 @@ impl Engine {
                     s.active = true;
                     s.until = t + sec(&r.cooldown, 60);
                     result.push(event(&r.id, &r.severity, "firing", &g, x))
+                }
+                if result.len() > before {
+                    result.last_mut().unwrap().metric = Some(m.clone());
                 }
             }
         }

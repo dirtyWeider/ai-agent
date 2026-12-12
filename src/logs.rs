@@ -153,11 +153,19 @@ impl Logs {
                         }
                     }
                     if line.contains("invalid user") || line.contains("nonexistent") {
-                        b.push(Metric::new("ssh.invalid_user", 1., "bool"))
+                        {
+                            let mut detail = Metric::new("ssh.invalid_user", 1., "bool");
+                            detail.labels = m.labels.clone();
+                            b.push(detail)
+                        }
                     }
                     if name == "ssh.login" {
                         if line.contains(" root ") || line.contains("'root'") {
-                            b.push(Metric::new("ssh.root", 1., "bool"))
+                            {
+                                let mut detail = Metric::new("ssh.root", 1., "bool");
+                                detail.labels = m.labels.clone();
+                                b.push(detail)
+                            }
                         }
                         if line
                             .split_whitespace()
@@ -169,7 +177,11 @@ impl Logs {
                             })
                             .is_some_and(|h| h < 5)
                         {
-                            b.push(Metric::new("ssh.off_hours", 1., "bool"))
+                            {
+                                let mut detail = Metric::new("ssh.off_hours", 1., "bool");
+                                detail.labels = m.labels.clone();
+                                b.push(detail)
+                            }
                         }
                     }
                 } else {
