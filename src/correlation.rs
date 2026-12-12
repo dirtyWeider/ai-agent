@@ -99,7 +99,7 @@ impl Correlator {
         }
         self.active.retain(|k, i| {
             if t < i.last_seen || t - i.last_seen > c.window_seconds {
-                if i.state != "pending" {
+                {
                     i.timestamp = t;
                     i.state = "resolved".into();
                     out.push(i.clone());
@@ -191,10 +191,12 @@ impl Correlator {
                 .filter(|m| deps.contains(&m.name.as_str()) && !m.labels.contains_key("core"))
             {
                 let other = resource(m);
-                if family(m) == f && other != *key && other != f {
+                if family(m) == f && other != *key && other != f && m.name != "openrc.running" {
                     continue;
                 }
-                if f == "ssh" && other != *key {
+                if f == "ssh"
+                    && (other != *key || m.name == "ssh.login" && m.timestamp < i.first_seen)
+                {
                     continue;
                 }
                 if f == "openrc"
@@ -217,6 +219,15 @@ impl Correlator {
                 }
             }
             if !changed {
+                continue;
+            }
+            if i.state != "pending"
+                && t.saturating_sub(i.timestamp) < c.window_seconds / 2
+                && !events
+                    .iter()
+                    .any(|e| e.severity == "critical" && i.related_events.contains(&e.id))
+                && f != "ssh"
+            {
                 continue;
             }
             i.timestamp = t;

@@ -52,6 +52,15 @@ pub fn append<T: Serialize>(
     }
     let mut file = fs::OpenOptions::new().append(true).create(true).open(p)?;
     let mut size = file.metadata()?.len();
+    if size > 0 {
+        use std::os::unix::fs::FileExt;
+        let mut byte = [0];
+        fs::File::open(p)?.read_at(&mut byte, size - 1)?;
+        if byte[0] != 10 {
+            file.write_all(b"\n")?;
+            size += 1;
+        }
+    }
     for row in rows {
         let mut buf = serde_json::to_vec(row)?;
         buf.push(10);

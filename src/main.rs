@@ -307,6 +307,7 @@ fn main() -> Result<()> {
             ttl,
             critical,
         )?;
+        s.engine.refresh(&mut s.correlation, t);
         let incidents = s.correlation.step(&events, &b, &c.analysis, t);
         history::append(
             &ip,

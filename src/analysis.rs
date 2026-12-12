@@ -121,6 +121,13 @@ pub fn event(r: &str, level: &str, state: &str, g: &str, v: f64) -> Event {
     }
 }
 impl Engine {
+    pub fn refresh(&self, c: &mut correlation::Correlator, t: u64) {
+        for s in self.states.values().filter(|s| s.active && s.last == t) {
+            if let Some(i) = c.active.get_mut(&s.resource) {
+                i.last_seen = t
+            }
+        }
+    }
     pub fn reset(&mut self) {
         self.models.clear();
         self.forests.clear();
@@ -129,7 +136,9 @@ impl Engine {
     pub fn run(&mut self, rules: &Rules, b: &mut Vec<Metric>, a: &Analysis, t: u64) -> Vec<Event> {
         let mut result = vec![];
         self.states.retain(|_, s| {
-            t.saturating_sub(s.last) < 86400 && rules.rule.iter().any(|r| r.id == s.id)
+            t.saturating_sub(s.last) < 86400
+                && s.last <= t
+                && rules.rule.iter().any(|r| r.id == s.id)
         });
         for r in &rules.rule {
             let win = sec(&r.window, 5);
@@ -164,7 +173,9 @@ impl Engine {
                     m.key()
                 };
                 let key = format!("{}:{g}", r.id);
-                if self.states.len() >= 2048 && !self.states.contains_key(&key) {
+                if self.states.len() >= if r.severity == "critical" { 2048 } else { 1984 }
+                    && !self.states.contains_key(&key)
+                {
                     continue;
                 }
                 let s = self.states.entry(key).or_default();

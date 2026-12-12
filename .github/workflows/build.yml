@@ -1,5 +1,8 @@
 name: build
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened]
 permissions:
   contents: read
 jobs:
@@ -17,6 +20,8 @@ jobs:
       ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: |
           sudo apt-get update
           sudo apt-get install -y musl-tools
@@ -27,18 +32,22 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo test --locked --workspace
+          cargo test --locked --test replay -- --nocapture
+          mkdir -p "$RUNNER_TEMP/old"
+          git archive 9530878aaba1d81a8f833bafb15da9b5421f0eef | tar xf - -C "$RUNNER_TEMP/old"
+          CARGO_TARGET_DIR="$PWD/target" cargo build --manifest-path "$RUNNER_TEMP/old/Cargo.toml" --locked --release --target "$TARGET"
+          cp "target/$TARGET/release/ai-monitor-agent" "$RUNNER_TEMP/v01"
           cargo build --locked --release
           cargo build --locked --release --target "$TARGET"
           cp "target/$TARGET/release/ai-monitor-agent" .
           file ai-monitor-agent
           if readelf -d ai-monitor-agent | grep NEEDED; then exit 1; fi
-          docker run --rm -v "$PWD:/src:ro" alpine:3.22 sh -ec '
-            cd /src
-            sh scripts/install.sh
-            su -s /bin/sh ai-monitor -c "ai-monitor-agent metrics --json" >/dev/null
-            su -s /bin/sh ai-monitor -c "ai-monitor-agent doctor"'
+          wc -c ai-monitor-agent
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/v01:/old:ro" alpine:3.22 sh /src/tests/alpine.sh
+          sh scripts/benchmark.sh 30
+          sha256sum ai-monitor-agent > SHA256SUMS
           if [ "$ARCH" = x86_64 ]; then sh tests/reconnect.sh; fi
-          tar czf "ai-monitor-agent-linux-$ARCH-musl.tar.gz" ai-monitor-agent configs scripts packaging plugins README.md docs
+          tar czf "ai-monitor-agent-linux-$ARCH-musl.tar.gz" ai-monitor-agent configs scripts packaging plugins README.md docs SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.arch }}

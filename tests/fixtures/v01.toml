@@ -1,0 +1,42 @@
+[agent]
+name = "alpine-vps-01"
+profile = "linux-alpine-vm"
+
+[core]
+enabled = false
+url = "https://monitor.example.com"
+token_file = "/etc/ai-monitor/token"
+heartbeat_interval = 5
+report_interval = 30
+
+[collectors]
+system = true
+cpu = true
+memory = true
+disk = true
+network = true
+kernel = true
+openrc = true
+processes = true
+ssh = true
+syslog = true
+
+[analysis]
+rules = true
+statistics = true
+machine_learning = true
+learning_period_days = 7
+
+[plugins]
+enabled = true
+directory = "/etc/ai-monitor/plugins"
+
+[storage]
+directory = "/var/lib/ai-monitor"
+max_buffer_mb = 50
+
+[logging]
+level = "info"
+
+[security]
+mode = "observe"
