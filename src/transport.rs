@@ -159,7 +159,7 @@ pub fn start(c: Core, id: String, q: Shared) -> Result<thread::Thread> {
                 if !registered {
                     client.send(
                         "register",
-                        &packet(&id, json!({"version":env!("CARGO_PKG_VERSION")}))?,
+                        &packet(&id, json!({"version":env!("CARGO_PKG_VERSION"),"capabilities":{"version":1,"metrics":1,"events":2,"incidents":1,"root_cause":1,"forecasts":1,"learning":1}}))?,
                     )?;
                     registered = true
                 }

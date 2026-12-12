@@ -121,6 +121,11 @@ pub fn event(r: &str, level: &str, state: &str, g: &str, v: f64) -> Event {
     }
 }
 impl Engine {
+    pub fn reset(&mut self) {
+        self.models.clear();
+        self.forests.clear();
+        self.repeated.clear()
+    }
     pub fn run(&mut self, rules: &Rules, b: &mut Vec<Metric>, a: &Analysis, t: u64) -> Vec<Event> {
         let mut result = vec![];
         self.states.retain(|_, s| {
