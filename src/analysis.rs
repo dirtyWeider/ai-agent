@@ -108,8 +108,9 @@ fn event(r: &str, level: &str, state: &str, g: &str, v: f64) -> Event {
 impl Engine {
     pub fn run(&mut self, rules: &Rules, b: &mut Vec<Metric>, a: &Analysis, t: u64) -> Vec<Event> {
         let mut result = vec![];
-        self.states
-            .retain(|_, s| t.saturating_sub(s.last) < 86400 || s.active);
+        self.states.retain(|_, s| {
+            t.saturating_sub(s.last) < 86400 && rules.rule.iter().any(|r| r.id == s.id)
+        });
         for r in &rules.rule {
             let win = sec(&r.window, 5);
             for s in self

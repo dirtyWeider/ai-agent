@@ -16,7 +16,13 @@ pub fn uuid() -> String {
 pub fn atomic(p: &Path, data: &[u8]) -> Result<()> {
     use std::io::Write;
     let tmp = p.with_extension("tmp");
-    let mut f = fs::File::create(&tmp)?;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut f = fs::File::options()
+        .write(true)
+        .truncate(true)
+        .create(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&tmp)?;
     f.write_all(data)?;
     f.sync_all()?;
     fs::rename(tmp, p)?;
@@ -97,9 +103,28 @@ config!(Logging{level:String,paths:Option<Vec<String>>});
 config!(Security { mode: String });
 impl Config {
     pub fn load(p: &Path) -> Result<Self> {
+        ensure!(p.metadata()?.len() < 262144);
         let c: Self = toml::from_str(&fs::read_to_string(p)?)?;
         ensure!(
             c.security.mode == "observe"
+                && !c.agent.name.is_empty()
+                && !c.agent.profile.is_empty()
+                && matches!(c.logging.level.as_str(), "info" | "error" | "warning")
+                && c.collectors.keys().all(|k| matches!(
+                    k.as_str(),
+                    "system"
+                        | "cpu"
+                        | "memory"
+                        | "disk"
+                        | "network"
+                        | "processes"
+                        | "openrc"
+                        | "kernel"
+                        | "ssh"
+                        | "syslog"
+                ))
+                && c.core.report_interval <= 86400
+                && c.core.heartbeat_interval <= 86400
                 && (1..=1024).contains(&c.storage.max_buffer_mb)
                 && c.core.heartbeat_interval > 0
                 && c.core.report_interval > 0

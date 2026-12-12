@@ -26,3 +26,30 @@ severity = "warning"
 id = "kernel_oom"
 event = "kernel.oom_kill"
 severity = "critical"
+
+[[rule]]
+id = "new_listener"
+event = "port.new"
+severity = "info"
+
+[[rule]]
+id = "deleted_executable"
+event = "process.deleted"
+operator = "eq"
+value = 1
+severity = "warning"
+
+[[rule]]
+id = "ssh_root"
+event = "ssh.root"
+severity = "warning"
+
+[[rule]]
+id = "service_changed"
+event = "openrc.changed"
+severity = "info"
+
+[[rule]]
+id = "kernel_io"
+event = "kernel.io_error"
+severity = "critical"

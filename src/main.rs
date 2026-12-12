@@ -48,14 +48,51 @@ fn main() -> Result<()> {
     let c = Config::load(&path)?;
     let dir = Path::new(&c.storage.directory);
     let mut linux = linux::Linux::default();
-    match cmd.as_str(){
-"config validate"=>{println!("OK");return Ok(())},
-"rules validate"=>{load_rules(&rp)?;println!("OK");return Ok(())},
-"detect"|"metrics"|"metrics --json"=>{let mut b=linux.collect(&c,0);logs::Logs::default().poll(&c,&mut b);if cmd=="detect"{b.retain(|m|m.source=="system"||m.name=="agent.unavailable")}return print(b)},
-"plugin list"=>{for m in plugins::discover(&c.plugins.directory){println!("{} enabled={}",m.plugin.name,m.plugin.enabled)}return Ok(())},
-_ if args.len()==3&&args[0]=="plugin"=>{ensure!(args[2].chars().all(|x|x.is_ascii_alphanumeric()||x=='-'));let p=Path::new(&c.plugins.directory).join(format!("{}.toml",args[2]));return match args[1].as_str(){"test"=>print(plugins::load(&p)?.run()?),"enable"|"disable"=>plugins::toggle(&p,args[1]=="enable"),_=>bail!("unknown plugin command")}},
-"status"=>{let mut status:serde_json::Value=serde_json::from_slice(&fs::read(dir.join("status.json"))?)?;status["stale"]=json!(now().saturating_sub(status["timestamp"].as_u64().unwrap_or_default())>15);return print(status)},
-"run"|"anomaly reset"|"anomaly status"|"doctor"=>(),_=>bail!("expected run, version, status, detect, doctor, metrics, config validate, rules validate, plugin or anomaly")}
+    match cmd.as_str() {
+        "config validate" => {
+            println!("OK");
+            return Ok(());
+        }
+        "rules validate" => {
+            load_rules(&rp)?;
+            println!("OK");
+            return Ok(());
+        }
+        "detect" | "metrics" | "metrics --json" => {
+            let mut b = linux.collect(&c, 0);
+            logs::Logs::default().poll(&c, &mut b);
+            if cmd == "detect" {
+                b.retain(|m| m.source == "system" || m.name == "agent.unavailable")
+            }
+            return print(b);
+        }
+        "plugin list" => {
+            for m in plugins::discover(&c.plugins.directory) {
+                println!("{} enabled={}", m.plugin.name, m.plugin.enabled)
+            }
+            return Ok(());
+        }
+        _ if args.len() == 3 && args[0] == "plugin" => {
+            ensure!(args[2]
+                .chars()
+                .all(|x| x.is_ascii_alphanumeric() || x == '-'));
+            let p = Path::new(&c.plugins.directory).join(format!("{}.toml", args[2]));
+            return match args[1].as_str() {
+                "test" => print(plugins::load(&p)?.run()?),
+                "enable" | "disable" => plugins::toggle(&p, args[1] == "enable"),
+                _ => bail!("unknown plugin command"),
+            };
+        }
+        "status" => {
+            let mut status: serde_json::Value =
+                serde_json::from_slice(&fs::read(dir.join("status.json"))?)?;
+            status["stale"] =
+                json!(now().saturating_sub(status["timestamp"].as_u64().unwrap_or_default()) > 15);
+            return print(status);
+        }
+        "run" | "anomaly reset" | "anomaly status" | "doctor" => (),
+        _ => bail!("unknown command, see README.md"),
+    }
     fs::create_dir_all(dir)?;
     let meta = dir.symlink_metadata()?;
     ensure!(
@@ -132,7 +169,9 @@ _ if args.len()==3&&args[0]=="plugin"=>{ensure!(args[2].chars().all(|x|x.is_asci
     };
     let (tx, rx) = std::sync::mpsc::sync_channel(2);
     let mut busy = false;
+    let mut overloaded = false;
     let mut due = std::collections::BTreeMap::new();
+    let mut unavailable = std::collections::BTreeMap::new();
     let mut report = 0;
     let mut checkpoint = 0;
     let begin = Instant::now();
@@ -140,7 +179,11 @@ _ if args.len()==3&&args[0]=="plugin"=>{ensure!(args[2].chars().all(|x|x.is_asci
     loop {
         let tick = Instant::now();
         let elapsed = begin.elapsed().as_secs();
-        let mut b = linux.collect(&c, elapsed);
+        let mut sampling = c.clone();
+        if overloaded {
+            sampling.collectors.insert("processes".into(), false);
+        }
+        let mut b = linux.collect(&sampling, elapsed);
         s.logs.poll(&c, &mut b);
         if c.analysis.rules {
             match load_rules(&rp) {
@@ -157,7 +200,7 @@ _ if args.len()==3&&args[0]=="plugin"=>{ensure!(args[2].chars().all(|x|x.is_asci
                 if c.analysis.rules {
                     rules.rule.extend(m.rules())
                 }
-                if !busy && elapsed >= *due.get(&m.plugin.name).unwrap_or(&0) {
+                if !overloaded && !busy && elapsed >= *due.get(&m.plugin.name).unwrap_or(&0) {
                     due.insert(
                         m.plugin.name.clone(),
                         elapsed + seconds(&m.plugin.interval)?,
@@ -226,13 +269,25 @@ _ if args.len()==3&&args[0]=="plugin"=>{ensure!(args[2].chars().all(|x|x.is_asci
         }
         s.lost = queue.lost;
         s.sent = queue.sent;
-        let status = json!({"name":c.agent.name,"id":id,"timestamp":now(),"metrics":b.len(),"profiles":s.engine.models.len(),"queue":queue.count(),"lost":s.lost,"connected":queue.connected,"core_enabled":c.core.enabled,"unavailable":b.iter().filter(|m|m.name=="agent.unavailable").collect::<Vec<_>>()});
+        for m in &b {
+            if m.name == "agent.collector" {
+                unavailable.remove(&m.labels["collector"]);
+            }
+        }
+        unavailable.remove("logs");
+        for m in &b {
+            if m.name == "agent.unavailable" {
+                unavailable.insert(m.labels["collector"].clone(), m.timestamp);
+            }
+        }
+        let status = json!({"name":c.agent.name,"id":id,"timestamp":now(),"metrics":b.len(),"profiles":s.engine.models.len(),"queue":queue.count(),"lost":s.lost,"connected":queue.connected,"core_enabled":c.core.enabled,"unavailable":unavailable});
         drop(queue);
         atomic(&dir.join("status.json"), &serde_json::to_vec(&status)?)?;
         if elapsed >= checkpoint || !events.is_empty() {
             atomic(&state, &serde_json::to_vec(&s)?)?;
             checkpoint = elapsed + 30
         }
+        overloaded = tick.elapsed() > Duration::from_secs(3);
         while tick.elapsed() < Duration::from_secs(5) {
             if STOP.load(Ordering::Relaxed) {
                 return atomic(&state, &serde_json::to_vec(&s)?);

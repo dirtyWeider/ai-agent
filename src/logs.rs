@@ -76,6 +76,8 @@ impl Logs {
             "/var/log/secure".into(),
             "/var/log/syslog".into(),
         ];
+        self.known
+            .retain(|_, t| now().saturating_sub(*t) < 7 * 86400);
         let mut available = false;
         let mut groups = Map::new();
         let mut errors = 0;
@@ -157,12 +159,26 @@ impl Logs {
                         if line.contains(" root ") || line.contains("'root'") {
                             b.push(Metric::new("ssh.root", 1., "bool"))
                         }
-                        if now() / 3600 % 24 < 5 {
+                        if line
+                            .split_whitespace()
+                            .find_map(|x| {
+                                let h = x.get(..2)?;
+                                (x.len() == 8 && x.as_bytes()[2] == 58 && x.as_bytes()[5] == 58)
+                                    .then(|| h.parse::<u8>().ok())
+                                    .flatten()
+                            })
+                            .is_some_and(|h| h < 5)
+                        {
                             b.push(Metric::new("ssh.off_hours", 1., "bool"))
                         }
                     }
                 } else {
-                    errors += 1;
+                    if !matches!(
+                        name,
+                        "kernel.message" | "auth.sudo" | "auth.su" | "auth.doas"
+                    ) {
+                        errors += 1;
+                    }
                     let mut h = std::collections::hash_map::DefaultHasher::new();
                     for word in line
                         .split_whitespace()
