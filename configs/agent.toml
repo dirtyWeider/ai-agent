@@ -26,6 +26,26 @@ rules = true
 statistics = true
 machine_learning = true
 learning_period_days = 7
+sensitivity = "balanced"
+
+[analysis.ml]
+algorithm = "hybrid"
+trees = 16
+depth = 6
+window_size = 128
+seed = 42
+
+[analysis.correlation]
+enabled = true
+window_seconds = 30
+max_active_incidents = 128
+cooldown_seconds = 60
+
+[analysis.root_cause]
+enabled = true
+
+[analysis.forecast]
+enabled = true
 
 [plugins]
 enabled = true
@@ -34,6 +54,10 @@ directory = "/etc/ai-monitor/plugins"
 [storage]
 directory = "/var/lib/ai-monitor"
 max_buffer_mb = 50
+max_events_mb = 20
+max_incidents_mb = 10
+max_models_mb = 10
+retention_days = 30
 
 [logging]
 level = "info"
