@@ -1,0 +1,7 @@
+/var/log/ai-monitor/service.log {
+    size 1M
+    rotate 3
+    copytruncate
+    missingok
+    notifempty
+}

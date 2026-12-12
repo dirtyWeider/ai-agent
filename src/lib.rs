@@ -85,19 +85,48 @@ config!(Agent {
     profile: String
 });
 config!(Core{enabled:bool,url:String,token_file:String,heartbeat_interval:u64,report_interval:u64,ca_der:Option<String>});
-config!(Analysis {
-    rules: bool,
-    statistics: bool,
-    machine_learning: bool,
-    learning_period_days: u64
+macro_rules! options {($n:ident{$($k:ident:$t:ty=$v:expr),*})=>{
+#[derive(Deserialize,Clone)]#[serde(default,deny_unknown_fields)]pub struct $n{$(pub $k:$t),*}
+impl Default for $n{fn default()->Self{Self{$($k:$v),*}}}
+}}
+options!(Analysis {
+    rules: bool = true,
+    statistics: bool = true,
+    machine_learning: bool = true,
+    learning_period_days: u64 = 7,
+    sensitivity: String = "balanced".into(),
+    ml: Ml = Ml::default(),
+    correlation: Correlation = Correlation::default(),
+    root_cause: Switch = Switch::default(),
+    forecast: Switch = Switch::default()
+});
+options!(Switch {
+    enabled: bool = true
+});
+options!(Ml {
+    algorithm: String = "hybrid".into(),
+    trees: usize = 16,
+    depth: usize = 6,
+    window_size: u32 = 128,
+    seed: u64 = 42
+});
+options!(Correlation {
+    enabled: bool = true,
+    window_seconds: u64 = 30,
+    max_active_incidents: usize = 128,
+    cooldown_seconds: u64 = 60
 });
 config!(Plugins {
     enabled: bool,
     directory: String
 });
-config!(Storage {
-    directory: String,
-    max_buffer_mb: u64
+options!(Storage {
+    directory: String = "/var/lib/ai-monitor".into(),
+    max_buffer_mb: u64 = 50,
+    max_events_mb: u64 = 20,
+    max_incidents_mb: u64 = 10,
+    max_models_mb: u64 = 10,
+    retention_days: u64 = 30
 });
 config!(Logging{level:String,paths:Option<Vec<String>>});
 config!(Security { mode: String });
@@ -133,6 +162,29 @@ impl Config {
                 && (!c.core.enabled || c.core.url.starts_with("https://")),
             "invalid configuration"
         );
+        let m = &c.analysis.ml;
+        let r = &c.analysis.correlation;
+        ensure!(
+            matches!(
+                m.algorithm.as_str(),
+                "statistical" | "half_space_trees" | "hybrid"
+            ) && matches!(c.analysis.sensitivity.as_str(), "low" | "balanced" | "high")
+                && (1..=32).contains(&m.trees)
+                && (2..=8).contains(&m.depth)
+                && (8..=65535).contains(&m.window_size)
+                && (1..=256).contains(&r.max_active_incidents)
+                && (5..=3600).contains(&r.window_seconds)
+                && r.cooldown_seconds <= 86400
+                && [
+                    c.storage.max_events_mb,
+                    c.storage.max_incidents_mb,
+                    c.storage.max_models_mb,
+                    c.storage.retention_days
+                ]
+                .iter()
+                .all(|v| (1..=365).contains(v)),
+            "invalid analysis or retention limits"
+        );
         Ok(c)
     }
     pub fn on(&self, k: &str) -> bool {
@@ -144,3 +196,9 @@ pub mod linux;
 pub mod logs;
 pub mod plugins;
 pub mod transport;
+
+pub mod correlation;
+pub mod forecast;
+pub mod history;
+pub mod ml;
+pub mod root_cause;

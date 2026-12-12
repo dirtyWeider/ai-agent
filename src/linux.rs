@@ -93,7 +93,11 @@ impl Linux {
                 b.push(Metric::new("agent.unavailable", 1., "bool").tag("collector", k))
             }
             if matches!(k, "cpu" | "memory" | "disk") {
-                let p = if k == "disk" { "io" } else { k };
+                let p = if matches!(k, "disk" | "process" | "port") {
+                    "io"
+                } else {
+                    k
+                };
                 for l in read(&format!("/proc/pressure/{p}")).lines() {
                     let a = words(l);
                     if let Some(v) = a
@@ -110,6 +114,22 @@ impl Linux {
                     .tag("collector", k),
             );
         }
+        let mut rates = vec![];
+        for m in b.iter().filter(|m| {
+            matches!(
+                m.name.as_str(),
+                "network.RetransSegs" | "memory.pgfault" | "memory.pgmajfault"
+            )
+        }) {
+            if let Some((dt, d)) = self.delta(m.name.clone(), vec![m.value as u64]) {
+                rates.push(Metric::new(
+                    &format!("{}_rate", m.name),
+                    d[0] as f64 / dt,
+                    "events/s",
+                ))
+            }
+        }
+        b.extend(rates);
         let id = std::process::id().to_string();
         if let Some(p) = process(&id) {
             add(&mut b, "agent.rss", p.rss, "bytes");
@@ -306,9 +326,9 @@ impl Linux {
             }
             self.seen.insert(format!("{prefix}{id}"), v);
         }
-        if k == "disk" {
+        if matches!(k, "disk" | "process" | "port") {
             for id in old.keys() {
-                b.push(Metric::new("disk.removed", 1., "bool").tag("id", id))
+                b.push(Metric::new(&format!("{k}.removed"), 1., "bool").tag("id", id))
             }
         }
     }
@@ -335,7 +355,7 @@ impl Linux {
                     Metric::new(&format!("network.{n}"), v[i] as f64, "counter")
                         .tag("interface", iface),
                 );
-                if i % 4 < 2 {
+                {
                     if let Some((t, d)) = &rates {
                         b.push(
                             Metric::new(

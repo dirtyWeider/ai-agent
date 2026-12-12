@@ -16,3 +16,17 @@ for file in agent.toml rules.toml; do
 done
 test -e /etc/conf.d/ai-monitor-agent || install -m 644 packaging/openrc/ai-monitor-agent.conf /etc/conf.d/ai-monitor-agent
 install -m 755 packaging/openrc/ai-monitor-agent /etc/init.d/ai-monitor-agent
+mkdir -p /var/log/ai-monitor
+chown root:ai-monitor /var/log/ai-monitor
+chmod 750 /var/log/ai-monitor
+touch /var/log/ai-monitor/service.log
+chown ai-monitor:ai-monitor /var/log/ai-monitor/service.log
+chmod 600 /var/log/ai-monitor/service.log
+if ! su -s /bin/sh ai-monitor -c 'test -c /dev/null && test -w /dev/null && test -r /dev/null'; then
+    echo 'Warning: check /dev/null permissions for ai-monitor' >&2
+fi
+if ! su -s /bin/sh ai-monitor -c 'test -r /var/log/messages'; then
+    echo 'Warning: messages unavailable, see docs/SECURITY.md' >&2
+fi
+mkdir -p /etc/logrotate.d
+test -e /etc/logrotate.d/ai-monitor-agent || install -m 644 packaging/openrc/logrotate /etc/logrotate.d/ai-monitor-agent
