@@ -76,7 +76,17 @@ impl Linux {
                 "disk" => self.disk(&mut b, &read("/proc/diskstats")),
                 "network" => self.network(&mut b, &read("/proc/net/dev")),
                 "processes" => self.processes(&mut b),
-                _ => openrc(&mut b),
+                _ => {
+                    openrc(&mut b);
+                    if b.len() > start {
+                        let services = b[start..]
+                            .iter()
+                            .filter(|m| m.name == "openrc.running")
+                            .map(|m| (m.labels["service"].clone(), m.value.to_string()))
+                            .collect();
+                        self.changes(&mut b, "openrc", services);
+                    }
+                }
             }
             if b.len() == start {
                 self.errors += 1;
@@ -390,7 +400,8 @@ impl Linux {
         for pair in read("/proc/net/snmp")
             .lines()
             .collect::<Vec<_>>()
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
         {
             for (key, x) in words(pair[0]).iter().zip(words(pair[1])) {
                 if matches!(*key, "RetransSegs" | "InErrors") {

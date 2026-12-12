@@ -27,9 +27,13 @@ impl Client {
         if let Some(path) = &c.ca_der {
             roots.add(fs::read(path)?.into())?
         }
-        let tls = rustls::ClientConfig::builder()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        #[allow(deprecated)] // Ring keeps the static MUSL build small.
+        let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
         let agent = ureq::AgentBuilder::new()
             .https_only(true)
             .redirects(0)

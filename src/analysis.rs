@@ -61,10 +61,7 @@ impl Rules {
                 None if a.event.is_some() => (),
                 Some("changed") => (),
                 Some("gt" | "gte" | "lt" | "lte" | "eq" | "ne" | "increase" | "decrease")
-                    if a.value.is_some_and(f64::is_finite) =>
-                {
-                    ()
-                }
+                    if a.value.is_some_and(f64::is_finite) => {}
                 _ => bail!("bad operator or threshold {}", a.id),
             }
         }
